@@ -1,44 +1,55 @@
-from flask import Flask, render_template, request
-from model.modeling import predict_single_data, get_dashboard_data
+import streamlit as st
+from model.modeling import get_dashboard_data
+from templates.home_view import render_home
+from templates.dashboard_view import render_dashboard
+from templates.prediction_view import render_prediction
 
-app = Flask(__name__)
+# 1. Konfigurasi Halaman Dasar
+st.set_page_config(
+    page_title="PredictApp — Employee Attrition",
+    page_icon="🔮",
+    layout="wide",
+    initial_sidebar_state="expanded"
+)
 
-@app.route("/")
-def home():
-    return render_template("home.html")
+# 2. Inject CSS
+def load_css(file_name):
+    with open(file_name) as f:
+        st.markdown(f'<style>{f.read()}</style>', unsafe_allow_html=True)
 
-@app.route("/dashboard")
-def dashboard():
-    data = get_dashboard_data()
-    return render_template("dashboard.html", data=data)
+load_css("static/styles.css")
 
-@app.route("/predict", methods=["GET", "POST"])
-def predict():
-    result = None
-    if request.method == "POST":
-        # Ambil data dari form input 
-        # (Top 10 features yang digunakan dalam script modeling.py)
-        # Type casting angka harus dilakukan agar input cocok untuk dataframe
-        try:
-            input_data = {
-                'OverTime': request.form.get("OverTime"),
-                'BusinessTravel': request.form.get("BusinessTravel"),
-                'MaritalStatus': request.form.get("MaritalStatus"),
-                'JobRole': request.form.get("JobRole"),
-                'EnvironmentSatisfaction': int(request.form.get("EnvironmentSatisfaction") or 0),
-                'JobSatisfaction': int(request.form.get("JobSatisfaction") or 0),
-                'JobInvolvement': int(request.form.get("JobInvolvement") or 0),
-                'WorkLifeBalance': int(request.form.get("WorkLifeBalance") or 0),
-                'EducationField': request.form.get("EducationField"),
-                'DistanceFromHome': int(request.form.get("DistanceFromHome") or 0),
-            }
-            
-            # Panggil logic prediksi
-            result = predict_single_data(input_data)
-        except Exception as e:
-            result = {"error": f"Kesalahan parsing input data: {str(e)}"}
+# 3. Chaching Data Dashboard
+@st.cache_data(ttl=3600)
+def fetch_cached_dashboard_data():
+    return get_dashboard_data()
 
-    return render_template("form_prediction.html", result=result)
+# 4. Sidebar & Navigation
+with st.sidebar:
+    st.image("https://cdn-icons-png.flaticon.com/512/2103/2103322.png", width=60)
+    st.title("Navigation")
+    
+    options = ["🏠 Home", "📊 Dashboard", "🔮 Prediction"]
+    selected_page = st.radio("Go to", options, label_visibility="collapsed")
+    page = selected_page.split(" ")[1]
+    
+    st.divider()
+    st.markdown("### 🔬 MLOps Tracking")
+    st.info("Akses Dashboard MLflow untuk meninjau hasil eksperimen training.")
+    st.markdown(
+        '<a href="http://localhost:5001" target="_blank" style="text-decoration:none;">'
+        '<button style="width:100%; padding:10px; border-radius:8px; border:1px solid #06b6d4; background:transparent; color:#06b6d4; cursor:pointer; font-weight:bold; transition:0.3s;">'
+        '📈 Buka MLflow UI'
+        '</button></a>', unsafe_allow_html=True
+    )
+    st.divider()
+    st.caption("Prosus DS Project 1 | Ahmad Fikri Hanif")
 
-if __name__ == "__main__":
-    app.run(debug=True)
+# 5. Routing (Memanggil Modul yang Terpisah di /templates)
+if page == "Home":
+    render_home()
+elif page == "Dashboard":
+    data = fetch_cached_dashboard_data()
+    render_dashboard(data)
+elif page == "Prediction":
+    render_prediction()
